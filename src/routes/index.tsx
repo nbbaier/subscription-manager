@@ -201,9 +201,9 @@ function Dashboard() {
 							</p>
 						) : (
 							<div className="space-y-3">
-								{alerts.slice(0, 5).map((alert, i) => (
+								{alerts.slice(0, 5).map((alert) => (
 									<Link
-										key={`${alert.subscriptionId}-${i}`}
+										key={`${alert.subscriptionId}-${alert.type}`}
 										to="/subscriptions"
 										className={cn(
 											"block p-3 rounded-lg border border-l-4 transition-all hover:shadow-sm",
