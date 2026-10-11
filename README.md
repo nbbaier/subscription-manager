@@ -1,274 +1,107 @@
-# Subscription Manager - Phase 1 MVP
+# Subscription Manager
 
 A local-first app to track subscriptions, measure actual usage, and make data-driven decisions about what to keep or cancel.
 
-## Phase 1 Features (Implemented)
+## Features
 
-### Core Functionality
-- ✅ **Subscription CRUD Operations** - Add, edit, view, and delete subscriptions
-- ✅ **Manual Usage Logging** - Quick "I used this today" button for each subscription
-- ✅ **Dashboard Overview** - Total monthly/yearly spend and active subscription count
-- ✅ **Cost Tracking** - Store costs in cents to avoid floating-point issues
-- ✅ **Usage Statistics** - Track usage events and calculate cost-per-use
-- ✅ **Categories** - Organize subscriptions by category (streaming, productivity, etc.)
-- ✅ **Local SQLite Database** - All data stored locally in `subscriptions.db`
+- **Subscriptions** — add, edit, delete; categories, billing frequency, status (active / paused / cancelled / trial)
+- **Usage tracking** — manual "I used this today" logging, batched events from the browser extension, and API integrations (GitHub, Spotify)
+- **Analytics** — spending trend and breakdown by category, usage trends, value scores, cost leaderboard, and alerts for unused, low-value, high-cost, or trial-ending subscriptions
+- **Recommendations** — cancel / keep suggestions and overlap detection between similar services
+- **ROI** — value rankings, annual summary, industry comparison, what-if scenarios
+- **Decision log** — record keep / cancel decisions with reasoning, review dates, and realised savings
+- **CSV import** — bulk-load subscriptions
+- **Local SQLite** — everything lives in `subscriptions.db` on your machine; no cloud, no accounts
 
-### Tech Stack
-- **Runtime**: Bun (fast, TypeScript-native, built-in SQLite)
-- **Database**: SQLite via `bun:sqlite` (local-first, zero config)
-- **Backend**: Bun HTTP server with REST API
-- **Frontend**: Vanilla HTML/CSS/JavaScript (no build step required)
-- **Language**: TypeScript throughout
+## Tech stack
 
-## Project Structure
+| Layer     | Choice                                                              |
+| --------- | ------------------------------------------------------------------- |
+| Runtime   | Bun                                                                 |
+| API       | `Bun.serve` REST server, raw SQL over `bun:sqlite`                  |
+| Frontend  | React 19, TanStack Start / Router / Query, Vite, Tailwind CSS 4, shadcn/ui, Recharts |
+| Schema    | Drizzle Kit for migrations (`drizzle/`)                             |
+| Tooling   | Biome (lint + format), Vitest, TypeScript                           |
+| Extension | Chrome extension (Manifest V3) in `extension/`                      |
+
+## Project structure
 
 ```
-subscription-manager/
-├── app/
-│   ├── index.ts                       # Main HTTP server
-│   └── lib/
-│       ├── db/
-│       │   ├── index.ts               # Database connection & initialization
-│       │   └── schema.ts              # Database schema (reference)
-│       └── services/
-│           ├── subscription.ts        # Subscription business logic
-│           └── usage.ts               # Usage tracking logic
-├── public/
-│   └── index.html                     # Web dashboard UI
-├── subscriptions.db                   # SQLite database (created on first run)
-├── package.json                       # Project configuration
-└── README.md                          # This file
+app/
+  index.ts              # REST API: every route, matched on path + method
+  lib/db/index.ts       # bun:sqlite connection, CREATE TABLE statements, nanoid()
+  lib/db/schema.ts      # Drizzle mirror of the schema, used by drizzle-kit only
+  lib/services/         # one module per domain; all SQL lives here
+  lib/integrations/     # GitHub and Spotify usage sync
+src/
+  routes/               # TanStack Router pages (index, subscriptions, analytics, decisions)
+  components/           # charts, dialogs, shadcn ui primitives
+extension/              # Chrome extension; see extension/README.md
+drizzle/                # generated migrations
+plan.md                 # phase-by-phase design
 ```
 
-## Getting Started
+## Getting started
 
-### Prerequisites
-- [Bun](https://bun.sh) installed (version 1.0+)
+Requires [Bun](https://bun.sh).
 
-### Installation & Running
-
-1. **Clone and install dependencies:**
-   ```bash
-   git clone https://github.com/nbbaier/subscription-manager.git
-   cd subscription-manager
-   bun install
-   ```
-
-2. **Set up the database:**
-   ```bash
-   bun run db:push
-   ```
-
-3. **Start the development servers:**
-   
-   You need to run both the frontend and API server in separate terminals:
-   
-   ```bash
-   # Terminal 1 - Frontend (Vite)
-   bun run dev
-   
-   # Terminal 2 - API server
-   bun run dev:api
-   ```
-
-4. **Open the app:**
-   - Frontend: [http://localhost:5173](http://localhost:5173)
-   - API: [http://localhost:3000](http://localhost:3000)
-
-The SQLite database (`subscriptions.db`) is created automatically and stored locally.
-
-## API Documentation
-
-### Subscriptions
-
-#### List all subscriptions
 ```bash
-GET /api/subscriptions
+bun install
 ```
 
-#### Get subscription stats
+Dev runs as two processes in separate terminals:
+
 ```bash
-GET /api/subscriptions/stats
+bun run dev:api   # API on http://localhost:3000 (creates subscriptions.db on first run)
+bun run dev       # frontend on http://localhost:3001
 ```
-Returns: `{ monthlyTotal, yearlyTotal, activeCount }`
 
-#### Get subscription by ID
+The frontend reads the API location from `VITE_API_BASE_URL`, defaulting to `http://localhost:3000`.
+
+## Scripts
+
+| Script                | Purpose                                   |
+| --------------------- | ----------------------------------------- |
+| `bun run dev`         | Vite dev server for the frontend          |
+| `bun run dev:api`     | API server with file watching             |
+| `bun run build`       | Production build of the frontend          |
+| `bun run check:fix`   | Biome lint + format, applying fixes       |
+| `bun run typecheck`   | `tsc --noEmit`                            |
+| `bun run test`        | Vitest                                    |
+| `bun run db:generate` | Generate a Drizzle migration from `schema.ts` |
+| `bun run db:studio`   | Drizzle Studio against `subscriptions.db` |
+
+## API
+
+All routes live under `/api` and return JSON. The complete route table is `app/index.ts`; by resource:
+
+- `/api/subscriptions` — CRUD, `stats`, `import-csv`, and per-subscription `usage`, usage `stats`, and value score
+- `/api/usage/batch` — batched usage events from the extension
+- `/api/analytics` — `value-scores`, `alerts`, `spending-by-category`, `spending-trend`, `cost-leaderboard`, `usage-trends`, `compute-stats`
+- `/api/recommendations` — list, `overlaps`, `summary`
+- `/api/roi` — `stats`, `value-rankings`, `annual-summary`, `industry-comparison`, `what-if`
+- `/api/decisions` — CRUD, `pending-reviews`, `savings`
+- `/api/integrations` — list, per-service connect / OAuth callback / disconnect
+- `/api/domain-mappings` — domain-to-subscription mapping for the extension, `bulk`, `config`
+
+Example:
+
 ```bash
-GET /api/subscriptions/:id
-```
-
-#### Create subscription
-```bash
-POST /api/subscriptions
-Content-Type: application/json
-
-{
-  "name": "Netflix",
-  "description": "Streaming service",
-  "costCents": 1549,
-  "billingFrequency": "monthly",
-  "category": "streaming"
-}
-```
-
-#### Update subscription
-```bash
-PUT /api/subscriptions/:id
-Content-Type: application/json
-
-{
-  "name": "Netflix Premium",
-  "costCents": 1999
-}
-```
-
-#### Delete subscription
-```bash
-DELETE /api/subscriptions/:id
-```
-
-### Usage Tracking
-
-#### Log usage event
-```bash
-POST /api/subscriptions/:id/usage
-Content-Type: application/json
-
-{
-  "quantity": 1,
-  "notes": "Watched a movie"
-}
-```
-
-#### Get usage events
-```bash
-GET /api/subscriptions/:id/usage
-```
-
-#### Get usage statistics
-```bash
-GET /api/subscriptions/:id/usage/stats
-```
-Returns:
-```json
-{
-  "subscriptionId": "...",
-  "totalEvents": 42,
-  "lastUsed": 1767225391894,
-  "daysSinceLastUse": 0,
-  "usageThisMonth": 15,
-  "costPerUse": 103.27
-}
-```
-
-## Database Schema
-
-### Subscriptions Table
-- `id` - Unique identifier (nanoid)
-- `name` - Subscription name
-- `description` - Optional description
-- `cost_cents` - Cost in cents (e.g., 1549 = $15.49)
-- `currency` - Currency code (default: USD)
-- `billing_frequency` - monthly | yearly | weekly | one-time
-- `category` - streaming, productivity, gaming, etc.
-- `status` - active | paused | cancelled | trial
-- `usage_tracking_type` - manual | api | browser | email
-- `created_at` / `updated_at` - Unix timestamps
-
-### Usage Events Table
-- `id` - Unique identifier (nanoid)
-- `subscription_id` - Foreign key to subscriptions
-- `timestamp` - When the usage occurred
-- `source` - manual | api | browser | email | import
-- `quantity` - Amount of usage (default: 1)
-- `notes` - Optional notes about the usage
-- `metadata` - JSON for additional data
-
-## Example Usage
-
-### Adding Subscriptions via API
-```bash
-# Add Netflix
 curl -X POST http://localhost:3000/api/subscriptions \
   -H "Content-Type: application/json" \
   -d '{"name":"Netflix","costCents":1549,"billingFrequency":"monthly","category":"streaming"}'
-
-# Add Spotify
-curl -X POST http://localhost:3000/api/subscriptions \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Spotify","costCents":1099,"billingFrequency":"monthly","category":"music"}'
 ```
 
-### Logging Usage
-```bash
-# Log that you watched Netflix
-curl -X POST http://localhost:3000/api/subscriptions/{id}/usage \
-  -H "Content-Type: application/json" \
-  -d '{"quantity":1,"notes":"Watched a show"}'
-```
+Money is stored as integer cents; timestamps are Unix milliseconds.
 
-### Checking Stats
-```bash
-# Get overall statistics
-curl http://localhost:3000/api/subscriptions/stats
+## Data
 
-# Get usage stats for a specific subscription
-curl http://localhost:3000/api/subscriptions/{id}/usage/stats
-```
+All data is in `subscriptions.db`. Back it up by copying the file. It is gitignored.
 
-## Features Implemented (Phase 1 Checklist)
+## Contributing
 
-- ✅ Add/edit/delete subscriptions
-- ✅ Manual usage logging (quick "I used this today" button)
-- ✅ Dashboard with total monthly/yearly spend
-- ✅ List view with subscriptions
-- ✅ Basic cost-per-use calculation
-- ✅ Category assignment
-- ✅ Local SQLite storage
-- ✅ REST API
-- ✅ Web UI
-
-## Next Steps (Future Phases)
-
-### Phase 2 - Usage Intelligence
-- Usage trend charts
-- "Haven't used in X days" alerts
-- Value score calculation
-- Spending by category breakdown
-- Service overlap detection
-
-### Phase 3 - Automated Tracking
-- Browser extension for usage detection
-- API integrations (Spotify, GitHub, etc.)
-- Email parsing for usage reports
-
-### Phase 4 - Decision Engine
-- Recommendation engine ("consider cancelling")
-- ROI comparisons
-- Decision logging with reasoning
-- Cancellation workflow tracker
-
-## Development Notes
-
-### Why No External Dependencies?
-The initial implementation encountered npm registry access issues (401 errors), so Phase 1 was built using only Bun's built-in capabilities:
-- `bun:sqlite` for database
-- Native HTTP server
-- Vanilla JavaScript for frontend
-- Custom nanoid implementation
-
-This actually aligns well with the local-first philosophy and keeps the app extremely lightweight!
-
-### Data Privacy
-All data is stored locally in `subscriptions.db`. No external services, no tracking, no cloud dependencies. Your subscription data stays on your machine.
-
-### Backup & Portability
-To backup your data, simply copy `subscriptions.db`. You can sync it across machines via Dropbox, iCloud, or any file sync service.
+Conventions for agents and humans: `AGENTS.md` and `CODING_STANDARDS.md`.
 
 ## License
 
 MIT
-
-## Contributing
-
-This is Phase 1 of the implementation. See `plan.md` for the complete roadmap.
