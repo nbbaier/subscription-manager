@@ -12,9 +12,9 @@
 		"db:push": "drizzle-kit push",
 		"db:studio": "drizzle-kit studio",
 		"lint": "biome lint .",
-		"lint:fix": "biome lint --fix .",
-		"check": "biome check .",
-		"check:fix": "biome check --fix .",
+		"fix": "biome lint --fix .",
+		"fmt": "biome format --write .",
+		"fmt:check": "biome format --write .",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run"
 	},
